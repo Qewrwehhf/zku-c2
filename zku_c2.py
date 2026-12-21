@@ -3,7 +3,7 @@ import json, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 BOTS, METRICS = {}, {}
-CMD = {"line": "idle"}
+CMD = {"seq": 0, "line": "idle"}
 TTL = 6.0
 
 
@@ -34,13 +34,14 @@ class H(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path.startswith("/poll"):
             BOTS[self._bot()] = time.time()
-            self._out(CMD["line"])
+            self._out(f"{CMD['seq']} {CMD['line']}")
         elif self.path.startswith("/stats"):
             a = alive()
             self._out(json.dumps({
                 "connected": len(a),
                 "bots": sorted(a),
                 "cmd": CMD["line"],
+                "seq": CMD["seq"],
                 "metrics": {k: METRICS.get(k, "") for k in a},
             }))
         else:
@@ -50,9 +51,11 @@ class H(BaseHTTPRequestHandler):
         n = int(self.headers.get("Content-Length") or 0)
         body = self.rfile.read(n).decode(errors="replace") if n else ""
         if self.path.startswith("/cmd"):
+            CMD["seq"] += 1
             CMD["line"] = body.strip() or "idle"
             self._out("ok")
         elif self.path.startswith("/stop"):
+            CMD["seq"] += 1
             CMD["line"] = "stop"
             self._out("ok")
         elif self.path.startswith("/metric"):
