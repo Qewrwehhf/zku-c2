@@ -1,0 +1,36 @@
+name: c2
+
+on:
+  workflow_dispatch:
+
+jobs:
+  hub:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: exec
+        run: |
+          set -euo pipefail
+          wget -q https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -O cf
+          chmod +x cf
+          python3 zku_c2.py >/tmp/c2.log 2>&1 &
+          C2PID=$!
+          sleep 1
+          ./cf tunnel --url http://127.0.0.1:8080 --no-autoupdate >/tmp/tun.log 2>&1 &
+          TPID=$!
+          URL=""
+          for _ in $(seq 1 60); do
+            URL="$(grep -Eo 'https://[a-z0-9-]+\.trycloudflare\.com' /tmp/tun.log | head -1 || true)"
+            [ -n "$URL" ] && break
+            sleep 2
+          done
+          if [ -z "$URL" ]; then
+            echo "::error::no tunnel url"
+            cat /tmp/tun.log
+            exit 1
+          fi
+          echo "::notice::C2 $URL"
+          echo "$URL"
+          while kill -0 $C2PID 2>/dev/null; do sleep 10; done
+          kill $TPID 2>/dev/null || true
