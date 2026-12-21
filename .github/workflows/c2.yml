@@ -3,10 +3,15 @@ name: c2
 on:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   hub:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v4
       - name: exec
@@ -30,7 +35,19 @@ jobs:
             cat /tmp/tun.log
             exit 1
           fi
-          echo "::notice::C2 $URL"
-          echo "$URL"
+          echo "C2 $URL"
+          SHA="$(curl -s -H "Authorization: Bearer $GH_TOKEN" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/contents/c2_url" \
+            | grep -o '"sha": *"[a-f0-9]*"' | cut -d'"' -f4 || true)"
+          B64="$(printf '%s' "$URL" | base64 -w0)"
+          if [ -n "$SHA" ]; then
+            printf '{"message":"c2 url","content":"%s","sha":"%s"}' "$B64" "$SHA" > /tmp/b.json
+          else
+            printf '{"message":"c2 url","content":"%s"}' "$B64" > /tmp/b.json
+          fi
+          curl -s -X PUT -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/contents/c2_url" -d @/tmp/b.json >/dev/null
+          echo "published"
           while kill -0 $C2PID 2>/dev/null; do sleep 10; done
           kill $TPID 2>/dev/null || true
