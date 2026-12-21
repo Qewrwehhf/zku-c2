@@ -23,6 +23,7 @@ class H(BaseHTTPRequestHandler):
         self.send_response(code)
         self.send_header("Content-Type", "text/plain")
         self.send_header("Content-Length", str(len(b)))
+        self.send_header("Access-Control-Allow-Origin", "*")
         self.end_headers()
         self.wfile.write(b)
 
@@ -44,6 +45,8 @@ class H(BaseHTTPRequestHandler):
                 "seq": CMD["seq"],
                 "metrics": {k: METRICS.get(k, "") for k in a},
             }))
+        elif self.path.startswith("/ping"):
+            self._out("pong")
         else:
             self._out("zku c2")
 
